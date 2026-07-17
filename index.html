@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FACE GUARD // AI Recognition System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#05070d;
+    --panel:#0a0f1c;
+    --cyan:#00fff2;
+    --magenta:#ff2bd6;
+    --green:#39ff88;
+    --amber:#ffb020;
+    --red:#ff3860;
+    --text:#c9d6e3;
+    --muted:#5a6b80;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Rajdhani',sans-serif;
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    background:
+      linear-gradient(rgba(0,255,242,0.03) 1px, transparent 1px) 0 0/100% 3px,
+      radial-gradient(ellipse at 50% -10%, rgba(255,43,214,0.08), transparent 60%),
+      radial-gradient(ellipse at 100% 110%, rgba(0,255,242,0.07), transparent 60%);
+    pointer-events:none;
+    z-index:0;
+  }
+  header{
+    position:relative; z-index:1;
+    text-align:center;
+    padding:28px 16px 18px;
+    border-bottom:1px solid rgba(0,255,242,0.15);
+  }
+  header h1{
+    font-family:'Orbitron',sans-serif;
+    font-weight:900;
+    font-size:clamp(22px,4vw,38px);
+    letter-spacing:6px;
+    color:#eafffe;
+    text-shadow:0 0 6px var(--cyan), 0 0 22px rgba(0,255,242,0.6), 0 0 50px rgba(0,255,242,0.25);
+    animation:flicker 4s infinite;
+  }
+  header p{
+    font-family:'Share Tech Mono',monospace;
+    letter-spacing:3px;
+    color:var(--muted);
+    font-size:12px;
+    margin-top:8px;
+  }
+  @keyframes flicker{
+    0%,19%,21%,23%,25%,54%,56%,100%{opacity:1;}
+    20%,24%,55%{opacity:0.82;}
+  }
+  main{
+    position:relative; z-index:1;
+    max-width:1180px;
+    margin:0 auto;
+    padding:28px 20px 60px;
+    display:grid;
+    grid-template-columns:1.4fr 1fr;
+    gap:26px;
+  }
+  @media (max-width:880px){ main{grid-template-columns:1fr;} }
+
+  .panel{
+    background:linear-gradient(180deg, rgba(10,15,28,0.9), rgba(6,9,17,0.95));
+    border:1px solid rgba(0,255,242,0.25);
+    border-radius:14px;
+    padding:18px;
+    box-shadow:0 0 0 1px rgba(0,255,242,0.04), 0 0 30px rgba(0,255,242,0.06) inset;
+    position:relative;
+  }
+  .panel-title{
+    font-family:'Orbitron',sans-serif;
+    font-size:12px;
+    letter-spacing:3px;
+    color:var(--cyan);
+    text-shadow:0 0 8px rgba(0,255,242,0.6);
+    margin-bottom:14px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel-title::before{
+    content:"";
+    width:8px;height:8px;border-radius:50%;
+    background:var(--cyan);
+    box-shadow:0 0 8px var(--cyan), 0 0 16px var(--cyan);
+    animation:pulse 1.6s infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.4;transform:scale(0.7);}}
+
+  .viewport{
+    position:relative;
+    width:100%;
+    aspect-ratio:4/3;
+    background:#000;
+    border-radius:10px;
+    overflow:hidden;
+    border:1px solid rgba(0,255,242,0.2);
+  }
+  video, canvas{
+    position:absolute; top:0; left:0;
+    width:100%; height:100%;
+    object-fit:cover;
+  }
+  video{ transform:scaleX(-1); }
+
+  .corner{
+    position:absolute; width:34px; height:34px;
+    border:2px solid var(--cyan);
+    filter:drop-shadow(0 0 6px var(--cyan));
+    z-index:3; opacity:0.85;
+  }
+  .tl{top:8px;left:8px;border-right:none;border-bottom:none;}
+  .tr{top:8px;right:8px;border-left:none;border-bottom:none;}
+  .bl{bottom:8px;left:8px;border-right:none;border-top:none;}
+  .br{bottom:8px;right:8px;border-left:none;border-top:none;}
+
+  .scan-line{
+    position:absolute; left:0; width:100%; height:2px;
+    background:linear-gradient(90deg, transparent, var(--cyan), transparent);
+    box-shadow:0 0 12px var(--cyan);
+    animation:scan 3.2s linear infinite;
+    z-index:3;
+  }
+  @keyframes scan{0%{top:0%;}50%{top:98%;}100%{top:0%;}}
+
+  .status-bar{
+    margin-top:16px;
+    font-family:'Orbitron',sans-serif;
+    font-size:clamp(13px,2vw,17px);
+    letter-spacing:2px;
+    text-align:center;
+    padding:14px 10px;
+    border-radius:8px;
+    border:1px solid var(--muted);
+    background:rgba(0,0,0,0.4);
+    transition:all .25s ease;
+  }
+  .status-init{ color:var(--muted); border-color:var(--muted); }
+  .status-none{ color:var(--amber); border-color:var(--amber); box-shadow:0 0 18px rgba(255,176,32,0.25) inset; }
+  .status-unknown{ color:var(--red); border-color:var(--red); box-shadow:0 0 18px rgba(255,56,96,0.3) inset; animation:shake .4s; }
+  .status-known{ color:var(--green); border-color:var(--green); box-shadow:0 0 18px rgba(57,255,136,0.3) inset; }
+  @keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-3px);}75%{transform:translateX(3px);}}
+
+  .btn-row{ display:flex; gap:10px; margin-top:14px; }
+  button, input[type=text]{
+    font-family:'Rajdhani',sans-serif;
+    font-weight:600;
+    font-size:14px;
+  }
+  input[type=text]{
+    flex:1;
+    background:rgba(0,0,0,0.5);
+    border:1px solid rgba(0,255,242,0.3);
+    color:var(--text);
+    padding:10px 12px;
+    border-radius:6px;
+    outline:none;
+    letter-spacing:1px;
+  }
+  input[type=text]:focus{ border-color:var(--cyan); box-shadow:0 0 10px rgba(0,255,242,0.35); }
+  button{
+    cursor:pointer;
+    border-radius:6px;
+    padding:10px 16px;
+    border:1px solid var(--cyan);
+    background:rgba(0,255,242,0.08);
+    color:var(--cyan);
+    letter-spacing:1px;
+    transition:all .2s;
+    white-space:nowrap;
+  }
+  button:hover{ background:rgba(0,255,242,0.2); box-shadow:0 0 14px rgba(0,255,242,0.4); }
+  button:active{ transform:scale(0.97); }
+  button.magenta{ border-color:var(--magenta); color:var(--magenta); background:rgba(255,43,214,0.08); }
+  button.magenta:hover{ background:rgba(255,43,214,0.2); box-shadow:0 0 14px rgba(255,43,214,0.4); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+
+  .known-list{ margin-top:14px; display:flex; flex-wrap:wrap; gap:8px; }
+  .chip{
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;
+    padding:6px 10px;
+    border:1px solid var(--green);
+    color:var(--green);
+    border-radius:20px;
+    background:rgba(57,255,136,0.06);
+    letter-spacing:1px;
+  }
+  .empty-note{
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;
+    color:var(--muted);
+    letter-spacing:1px;
+  }
+
+  .log-box{
+    margin-top:16px;
+    height:150px;
+    overflow-y:auto;
+    background:rgba(0,0,0,0.5);
+    border:1px solid rgba(0,255,242,0.15);
+    border-radius:8px;
+    padding:10px 12px;
+    font-family:'Share Tech Mono',monospace;
+    font-size:11.5px;
+    line-height:1.7;
+  }
+  .log-box::-webkit-scrollbar{width:5px;}
+  .log-box::-webkit-scrollbar-thumb{background:var(--cyan); border-radius:4px;}
+  .log-entry{ color:var(--muted); }
+  .log-entry.ok{ color:var(--green); }
+  .log-entry.warn{ color:var(--red); }
+  .log-entry .t{ color:#3a4a5c; margin-right:6px; }
+
+  .gallery{
+    margin-top:16px;
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:8px;
+  }
+  .gallery-item{
+    position:relative;
+    border:1px solid var(--red);
+    border-radius:6px;
+    overflow:hidden;
+    box-shadow:0 0 10px rgba(255,56,96,0.35);
+  }
+  .gallery-item img{ width:100%; display:block; }
+  .gallery-item span{
+    position:absolute; bottom:0; left:0; right:0;
+    font-family:'Share Tech Mono',monospace;
+    font-size:9px;
+    text-align:center;
+    background:rgba(255,56,96,0.85);
+    color:#1a0006;
+    padding:2px 0;
+    letter-spacing:1px;
+  }
+  .gallery-empty{
+    grid-column:1/-1;
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;
+    color:var(--muted);
+    text-align:center;
+    padding:20px 0;
+    border:1px dashed rgba(255,56,96,0.3);
+    border-radius:8px;
+  }
+
+  .footer-note{
+    max-width:1180px;
+    margin:0 auto 40px;
+    padding:0 20px;
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;
+    color:var(--muted);
+    text-align:center;
+    line-height:1.8;
+  }
+  .onscreen-alert{
+    position:absolute;
+    left:50%; top:50%;
+    transform:translate(-50%,-50%);
+    z-index:4;
+    font-family:'Orbitron',sans-serif;
+    font-weight:700;
+    font-size:clamp(16px,3.4vw,26px);
+    letter-spacing:2px;
+    text-align:center;
+    padding:14px 24px;
+    border-radius:8px;
+    background:rgba(0,0,0,0.55);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .15s ease;
+    text-shadow:0 0 10px currentColor, 0 0 26px currentColor;
+    border:2px solid currentColor;
+  }
+  .onscreen-alert.show{ opacity:1; }
+  .onscreen-alert.alert-none{ color:var(--amber); animation:alertPulse 1s infinite; }
+  .onscreen-alert.alert-unknown{ color:var(--red); animation:alertPulse .6s infinite; }
+  .onscreen-alert.alert-known{ color:var(--green); }
+  @keyframes alertPulse{0%,100%{opacity:1;}50%{opacity:0.5;}}
+
+  .loading-overlay{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:10px;
+    background:rgba(0,0,0,0.75);
+    z-index:5;
+    font-family:'Orbitron',sans-serif;
+    font-size:13px;
+    letter-spacing:2px;
+    color:var(--cyan);
+    text-align:center;
+  }
+  .spinner{
+    width:36px;height:36px;
+    border:3px solid rgba(0,255,242,0.2);
+    border-top-color:var(--cyan);
+    border-radius:50%;
+    animation:spin 1s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>FACE&nbsp;GUARD&nbsp;AI</h1>
+  <p>LIVE CAMERA · NEURAL FACE RECOGNITION · INTRUDER CAPTURE</p>
+</header>
+
+<main>
+  <div class="panel">
+    <div class="panel-title">LIVE FEED</div>
+    <div class="viewport" id="viewport">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
+      <div class="corner tl"></div>
+      <div class="corner tr"></div>
+      <div class="corner bl"></div>
+      <div class="corner br"></div>
+      <div class="scan-line"></div>
+      <div class="onscreen-alert" id="onscreenAlert"></div>
+      <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div>LOADING NEURAL MODELS...</div>
+      </div>
+    </div>
+    <div class="status-bar status-init" id="statusBar">SYSTEM INITIALIZING...</div>
+    <div class="btn-row">
+      <input type="text" id="nameInput" placeholder="Enter name to register this face">
+      <button id="registerBtn">+ REGISTER FACE</button>
+    </div>
+    <div class="btn-row">
+      <button id="arduinoBtn" class="magenta" style="flex:1;">⚡ CONNECT ARDUINO</button>
+    </div>
+    <div class="known-list" id="knownList">
+      <span class="empty-note">NO FACES REGISTERED YET</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">ACTIVITY LOG</div>
+    <div class="log-box" id="logBox"></div>
+
+    <div class="panel-title" style="margin-top:20px;">⚠ UNAUTHORIZED CAPTURES</div>
+    <div class="gallery" id="gallery">
+      <div class="gallery-empty">NO UNKNOWN FACES CAPTURED</div>
+    </div>
+  </div>
+</main>
+
+<div class="footer-note">
+  Runs 100% in your browser — nothing is uploaded to a server. Registered faces and captured snapshots exist only for this session (this page does not use persistent storage), so refreshing clears them. Face detection models load from a public CDN on first launch.
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script>
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const statusBar = document.getElementById('statusBar');
+const logBox = document.getElementById('logBox');
+const gallery = document.getElementById('gallery');
+const knownList = document.getElementById('knownList');
+const nameInput = document.getElementById('nameInput');
+const registerBtn = document.getElementById('registerBtn');
+const loadingOverlay = document.getElementById('loadingOverlay');
+const onscreenAlert = document.getElementById('onscreenAlert');
+const arduinoBtn = document.getElementById('arduinoBtn');
+
+let serialPort = null;
+let serialWriter = null;
+let lastSentSignal = null;
+
+const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
+const MATCH_THRESHOLD = 0.6;
+const CAPTURE_COOLDOWN_MS = 6000;
+
+function detectorOptions(){
+  return new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.5 });
+}
+
+let labeledDescriptors = [];
+let faceMatcher = null;
+let lastUnknownCapture = 0;
+let modelsReady = false;
+let detectionBusy = false;
+let registrationInProgress = false;
+
+function timeStr(){
+  return new Date().toLocaleTimeString();
+}
+
+function log(msg, cls){
+  const line = document.createElement('div');
+  line.className = 'log-entry' + (cls ? ' ' + cls : '');
+  line.innerHTML = `<span class="t">[${timeStr()}]</span>${msg}`;
+  logBox.appendChild(line);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function setStatus(text, mode){
+  statusBar.textContent = text;
+  statusBar.className = 'status-bar status-' + mode;
+
+  if(mode === 'none'){
+    onscreenAlert.textContent = '❌ FACE NOT DETECTED';
+    onscreenAlert.className = 'onscreen-alert show alert-none';
+    sendToArduino('0');
+  } else if(mode === 'unknown'){
+    onscreenAlert.textContent = '⚠ UNAUTHORIZED — FACE NOT RECOGNIZED';
+    onscreenAlert.className = 'onscreen-alert show alert-unknown';
+    sendToArduino('0');
+  } else {
+    onscreenAlert.className = 'onscreen-alert';
+    if(mode === 'known') sendToArduino('1');
+  }
+}
+
+function refreshKnownList(){
+  if(labeledDescriptors.length === 0){
+    knownList.innerHTML = '<span class="empty-note">NO FACES REGISTERED YET</span>';
+    return;
+  }
+  knownList.innerHTML = '';
+  labeledDescriptors.forEach(ld => {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = ld.label.toUpperCase();
+    knownList.appendChild(chip);
+  });
+}
+
+function addToGallery(dataUrl){
+  const emptyMsg = gallery.querySelector('.gallery-empty');
+  if(emptyMsg) emptyMsg.remove();
+  const item = document.createElement('div');
+  item.className = 'gallery-item';
+  item.innerHTML = `<img src="${dataUrl}"><span>${timeStr()}</span>`;
+  gallery.prepend(item);
+}
+
+async function connectArduino(){
+  if(!('serial' in navigator)){
+    log('Web Serial not supported in this browser — use Chrome or Edge over HTTPS/localhost.', 'warn');
+    return;
+  }
+
+  if(serialPort){
+    try{
+      await serialWriter.close();
+      await serialPort.close();
+    }catch(err){}
+    serialPort = null;
+    serialWriter = null;
+    lastSentSignal = null;
+    arduinoBtn.textContent = '⚡ CONNECT ARDUINO';
+    log('Arduino disconnected.', 'warn');
+    return;
+  }
+
+  try{
+    serialPort = await navigator.serial.requestPort();
+    await serialPort.open({ baudRate: 9600 });
+    serialWriter = serialPort.writable.getWriter();
+    arduinoBtn.textContent = '⚡ DISCONNECT ARDUINO';
+    log('Arduino connected on serial port.', 'ok');
+  }catch(err){
+    log('Arduino connection failed: ' + err.message, 'warn');
+    serialPort = null;
+    serialWriter = null;
+  }
+}
+
+async function sendToArduino(signal){
+  if(!serialWriter) return;
+  if(signal === lastSentSignal) return;
+  lastSentSignal = signal;
+  try{
+    await serialWriter.write(new TextEncoder().encode(signal));
+  }catch(err){
+    log('Arduino write error: ' + err.message, 'warn');
+  }
+}
+
+arduinoBtn.addEventListener('click', connectArduino);
+
+async function loadModels(){
+  try{
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+      faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+    ]);
+    modelsReady = true;
+    loadingOverlay.style.display = 'none';
+    log('Neural models loaded successfully.', 'ok');
+    setStatus('SCANNING...', 'none');
+    startVideo();
+  }catch(err){
+    loadingOverlay.innerHTML = '<div style="color:var(--red)">MODEL LOAD FAILED<br><span style="font-size:10px;color:var(--muted)">Check your internet connection and refresh.</span></div>';
+    log('Failed to load models: ' + err.message, 'warn');
+  }
+}
+
+function startVideo(){
+  navigator.mediaDevices.getUserMedia({ video: {}, audio:false })
+    .then(stream => {
+      video.srcObject = stream;
+      log('Camera stream started.', 'ok');
+    })
+    .catch(err => {
+      setStatus('CAMERA ACCESS DENIED', 'unknown');
+      log('Camera error: ' + err.message, 'warn');
+    });
+}
+
+video.addEventListener('play', () => {
+  setInterval(async () => {
+    if(!modelsReady) return;
+    if(video.paused || video.ended || !video.videoWidth) return;
+    if(detectionBusy || registrationInProgress) return;
+
+    detectionBusy = true;
+    try{
+      const w = video.clientWidth;
+      const h = video.clientHeight;
+      if(overlay.width !== w) overlay.width = w;
+      if(overlay.height !== h) overlay.height = h;
+      const displaySize = { width: w, height: h };
+
+      const detections = await faceapi
+        .detectAllFaces(video, detectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+
+      const resized = faceapi.resizeResults(detections, displaySize);
+      const ctx = overlay.getContext('2d');
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+      if(resized.length === 0){
+        setStatus('❌ FACE NOT DETECTED', 'none');
+        detectionBusy = false;
+        return;
+      }
+
+      let anyUnknown = false;
+      let recognizedName = null;
+
+      resized.forEach(det => {
+        const box = det.detection.box;
+        let label = 'UNKNOWN';
+        let color = '#ff3860';
+
+        if(faceMatcher){
+          const match = faceMatcher.findBestMatch(det.descriptor);
+          if(match.label !== 'unknown'){
+            label = match.label.toUpperCase();
+            color = '#39ff88';
+            recognizedName = match.label;
+          } else {
+            anyUnknown = true;
+          }
+        } else {
+          anyUnknown = true;
+        }
+
+        const mirroredX = overlay.width - box.x - box.width;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+        ctx.strokeRect(mirroredX, box.y, box.width, box.height);
+
+        ctx.font = '600 14px Rajdhani, sans-serif';
+        ctx.fillStyle = color;
+        ctx.shadowBlur = 6;
+        ctx.fillText(label, mirroredX, box.y - 8);
+      });
+
+      if(recognizedName){
+        setStatus(`✅ FACE RECOGNIZED: ${recognizedName.toUpperCase()}`, 'known');
+      } else if(anyUnknown){
+        setStatus('⚠ FACE NOT RECOGNIZED / UNAUTHORIZED', 'unknown');
+        const now = Date.now();
+        if(now - lastUnknownCapture > CAPTURE_COOLDOWN_MS){
+          lastUnknownCapture = now;
+          captureUnknownSnapshot();
+          log('Unknown face detected — snapshot auto-saved.', 'warn');
+        }
+      }
+    }catch(err){
+      log('Detection error: ' + err.message, 'warn');
+    }finally{
+      detectionBusy = false;
+    }
+  }, 500);
+});
+
+function captureUnknownSnapshot(){
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  addToGallery(dataUrl);
+}
+
+registerBtn.addEventListener('click', async () => {
+  if(!modelsReady){
+    log('Models still loading — wait a moment and try again.', 'warn');
+    return;
+  }
+  const name = nameInput.value.trim();
+  if(!name){
+    log('Enter a name before registering.', 'warn');
+    nameInput.focus();
+    return;
+  }
+
+  registerBtn.disabled = true;
+  registerBtn.textContent = 'SCANNING...';
+  registrationInProgress = true;
+
+  try{
+    const detection = await faceapi
+      .detectSingleFace(video, detectorOptions())
+      .withFaceLandmarks()
+      .withFaceDescriptor();
+
+    if(!detection){
+      log('No face clearly detected — move closer, face the camera directly, and improve lighting, then try again.', 'warn');
+      setStatus('❌ FACE NOT DETECTED', 'none');
+      return;
+    }
+
+    const existing = labeledDescriptors.find(ld => ld.label === name);
+    if(existing){
+      existing.descriptors.push(detection.descriptor);
+    } else {
+      labeledDescriptors.push(new faceapi.LabeledFaceDescriptors(name, [detection.descriptor]));
+    }
+
+    faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, MATCH_THRESHOLD);
+    refreshKnownList();
+    log(`Face registered as "${name}".`, 'ok');
+    nameInput.value = '';
+  }catch(err){
+    log('Registration error: ' + err.message, 'warn');
+  }finally{
+    registerBtn.disabled = false;
+    registerBtn.textContent = '+ REGISTER FACE';
+    registrationInProgress = false;
+  }
+});
+
+nameInput.addEventListener('keydown', e => {
+  if(e.key === 'Enter') registerBtn.click();
+});
+
+log('Booting Face Guard AI...');
+loadModels();
+</script>
+</body>
+</html>
